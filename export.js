@@ -134,7 +134,7 @@ document.addEventListener('click',async e=>{
     const tables=tablesForControl(control).filter(t=>!selected||t.name===selected);
     if(!tables.length)throw Error('กรุณาเลือกตารางอีกครั้ง');
     const now=new Date(),stamp=iso(now.getFullYear(),now.getMonth()+1,now.getDate());
-    const condition=scope==='import'?'':[period().label,state.area||'ทุกตำบล','ทุกประเภท'].join(' · ');
+    const condition=scope==='import'?'':[period().label,state.area||'ทุกตำบล',state.shopType||'ทุกประเภท'].join(' · ');
     const timestamp=now.toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'medium'});
     const files=tables.map(t=>({...t,metadata:[condition,t.condition,'ส่งออกเมื่อ '+timestamp].filter(Boolean).join(' · ')}));
     const name=(selected||exportTitles[scope])+'-'+stamp,format=button.dataset.format;

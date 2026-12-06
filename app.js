@@ -9,6 +9,8 @@ function fillFilters(){
   $('#year').innerHTML=years().map(y=>option(y,y+543,y===state.year)).join('');
   $('#month').innerHTML=option(0,'ทั้งปี',!state.month)+LONG_MONTHS.map((m,i)=>option(i+1,m,state.month===i+1)).join('');
   const areas=[...new Set([...db.licenses,...db.events].map(r=>r.area))].sort((a,b)=>a.localeCompare(b,'th'));
+  const types=[...new Set([...db.licenses,...(db.surveys||[])].map(shopTypeOf))].sort((a,b)=>a.localeCompare(b,'th'));
+  $('#shopType').innerHTML=option('','ทุกประเภท',!state.shopType)+types.map(t=>option(t,t,t===state.shopType)).join('');
   $('#area').innerHTML=option('','ทุกตำบล',!state.area)+areas.map(a=>option(a,a,state.area===a)).join('');
 }
 function drawContours(){
@@ -183,7 +185,7 @@ function updateRegistryResults(r){
 }
 function surveyRows(r){
   const query=state.search.trim().toLowerCase();
-  return (db.surveys||[]).filter(matchesRegistryCoords).filter(s=>s.date>=r.p.start&&s.date<=r.p.end&&(!state.area||state.area===s.area)&&(s.name+' '+s.area+' หมู่ '+s.village).toLowerCase().includes(query));
+  return (db.surveys||[]).filter(matchesShopType).filter(matchesRegistryCoords).filter(s=>s.date>=r.p.start&&s.date<=r.p.end&&(!state.area||state.area===s.area)&&(s.name+' '+s.area+' หมู่ '+s.village).toLowerCase().includes(query));
 }
 function surveyPanel(r){
   if(!db.surveys?.length)return '';
@@ -222,7 +224,7 @@ function confirmImport(){
   const prior=base[upload.kind].map(row=>stage.updates.get(row.id)||row);
   const next={...base,[upload.kind]:[...prior,...stage.valid],hasEvents:base.hasEvents||upload.kind==='events',history:[...base.history,{name:upload.file,count:total,time:new Date().toLocaleString('th-TH')}]};
   try{localStorage.setItem(storageKey,JSON.stringify(next))}catch{upload.error='บันทึกข้อมูลไม่สำเร็จ พื้นที่เบราว์เซอร์อาจเต็ม';render();return}
-  db=next;state.year=Number([...stage.valid,...stage.updates.values()].map(r=>r.issued||r.date).sort().pop().slice(0,4));Object.assign(state,{month:0,area:'',regCoords:'all',selection:null,page:0,search:''});
+  db=next;state.year=Number([...stage.valid,...stage.updates.values()].map(r=>r.issued||r.date).sort().pop().slice(0,4));Object.assign(state,{month:0,area:'',shopType:'',regCoords:'all',selection:null,page:0,search:''});
   resetFile();location.hash='overview';
 }
 function shopDialog(shop,licenseId){
