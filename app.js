@@ -34,7 +34,7 @@ function mapFrame(){
   const shopLegend=state.mode==='density'
     ? '<b>จำนวนร้านต่อช่อง 500 × 500 ม.</b>'+shopDensityScale.map(band=>'<span><i style="border-radius:2px;background:'+band.color+'"></i>'+band.label+'</span>').join('')
     : '<span><i></i>'+(state.mode==='villages'?'สีพื้นที่ตามจำนวนร้าน':'ร้านที่มีผล')+'</span>';
-  return '<div class="mapstage geographic"><div id="googleBase"></div><canvas id="mapCanvas" role="img" aria-label="ผังพิกัดร้านและอุบัติเหตุที่มีพิกัดตามตัวกรอง"></canvas><span class="maptag">กริดพิกัด 500 × 500 ม.</span><span class="north">↑ N</span></div><div class="mapfoot" '+(streetViewOnly?'hidden':'')+'><div class="legend">'+shopLegend+(state.overlay&&db.hasEvents?'<span><i class="diamond"></i>อุบัติเหตุ</span>':'')+'</div><small class="muted">WGS 84</small></div>';
+  return '<div class="mapstage geographic"><div id="googleBase"></div><canvas id="mapCanvas" role="img" aria-label="ผังพิกัดร้านและอุบัติเหตุที่มีพิกัดตามตัวกรอง"></canvas><span class="maptag">กริดพิกัด 500 × 500 ม.</span><span class="north">↑ N</span></div><div class="mapfoot" '+(streetViewOnly?'hidden':'')+'><div class="legend">'+shopLegend+(state.overlay&&db.hasEvents?accidentLegend():'')+'</div><small class="muted">WGS 84</small></div>';
 }
 let gridDetails=new Map(), mapPick=null, markerPositions=[];
 function gridCellAt(x,y){return Math.floor(x/500)+','+Math.floor(y/500)}
@@ -65,7 +65,7 @@ function paintMap(){
   }
   for(const p of points){const x=X(p.x),y=Y(p.y);if(p.kind==='shop'&&state.mode==='density')continue;
     markerPositions.push({x,y,record:p});
-    c.beginPath();if(p.kind==='shop'){c.arc(x,y,3.1,0,Math.PI*2);c.fillStyle='rgba(14,115,84,.8)'}else{c.moveTo(x,y-5);c.lineTo(x+5,y);c.lineTo(x,y+5);c.lineTo(x-5,y);c.closePath();c.fillStyle='#b73f35'}c.fill();c.lineWidth=.7;c.strokeStyle='white';c.stroke()}
+    c.beginPath();if(p.kind==='shop'){c.arc(x,y,3.1,0,Math.PI*2);c.fillStyle='rgba(14,115,84,.8)'}else{c.moveTo(x,y-5);c.lineTo(x+5,y);c.lineTo(x,y+5);c.lineTo(x-5,y);c.closePath();c.fillStyle=accidentLevel(p).color}c.fill();c.lineWidth=.7;c.strokeStyle='white';c.stroke()}
   c.font='12px Tahoma';c.fillStyle='#375747';c.fillText((left/mLon).toFixed(3)+'° E',9,h-9);c.textAlign='right';c.fillText((Math.asin(Math.max(-1,Math.min(1,top*parallel/earth)))/rad).toFixed(3)+'° N',w-9,h-9);
   mapPick=(x,y)=>Math.floor((cx+(x-w/2)/scale)/500)+','+Math.floor((cy-(y-h/2)/scale)/500);
 }
@@ -82,7 +82,7 @@ function mapDetail(){
     (events.length?'<h4>อุบัติเหตุในช่องนี้</h4>'+eventList(events):'');
 }
 function eventList(events){
-  return '<ul class="recordList">'+events.map(e=>'<li><button class="link" data-event="'+esc(e.id)+'">'+esc(e.id)+' · '+thaiDate(e.date)+'</button></li>').join('')+'</ul>';
+  return '<ul class="recordList">'+events.map(e=>'<li><button class="link" data-event="'+esc(e.id)+'">'+esc(e.id)+' · '+thaiDate(e.date)+' · '+esc(e.severity||'ไม่ระบุ')+'</button></li>').join('')+'</ul>';
 }
 function showEvent(id){
   const event=db.events.find(e=>e.id===id);
@@ -154,7 +154,7 @@ function fullMap(r){
   const layers='<div class="mapbar"><div class="switchModes" role="group" aria-label="รูปแบบแผนที่">'+modeButton('density','ความหนาแน่นร้าน')+'<button class="btn '+(streetViewOnly?'active':'')+'" data-mode="street" aria-pressed="'+streetViewOnly+'">Google Maps</button>'+modeButton('points','จุดร้านและอุบัติเหตุ')+modeButton('villages','รายหมู่บ้าน')+'</div><label class="overlayToggle" '+(streetViewOnly?'hidden':'')+'><input id="overlay" type="checkbox" '+(state.overlay?'checked ':'')+(db.hasEvents?'':'disabled')+'>'+(db.hasEvents?'แสดงอุบัติเหตุ':'ยังไม่มีข้อมูลอุบัติเหตุ')+'</label></div>';
   const guide=state.mode==='villages'?'แตะพื้นที่สีเพื่อดูยอดและรายชื่อในหมู่บ้าน':state.mode==='points'?'แตะจุดเขียวเพื่อดูร้าน':'แตะช่องสีเขียวเพื่อดูรายชื่อร้าน';
   const search='<aside class="lookup"><label for="mapSearch">ค้นหาร้านบนแผนที่</label><input type="search" id="mapSearch" placeholder="ชื่อร้าน ที่อยู่ หรือตำบล"><div id="mapResults" aria-live="polite"></div><div id="mapDetail"></div><details class="areaPicker" '+(state.selection?'open':'')+'><summary>เลือกพื้นที่จากรายชื่อ</summary><select id="cellPick" aria-label="พื้นที่บนแผนที่"></select></details></aside>';
-  return '<section class="panel fullmap">'+layers+'<div class="twocol"><div>'+mapFrame()+'<p class="mapHint">'+(streetViewOnly?'เลื่อนแผนที่หรือซูมเพื่อดูถนนและสถานที่':guide+(state.overlay&&db.hasEvents?' · แตะข้าวหลามตัดสีแดงเพื่อดูเหตุ':''))+'</p></div>'+search+'</div>'+(!streetViewOnly&&state.mode==='villages'?villageLegend():'')+'<p class="footnote">'+esc(r.p.label)+' · '+esc(state.area||'ทุกตำบล')+' · นับเหตุทุกประเภทร้านตามวันที่และตำบลที่เลือก · ร้านที่ใบอนุญาตมีผล ณ '+thaiDate(r.p.end)+' · ร้านขาดพิกัด '+(r.active.length-r.mapped.length)+' แห่ง · เหตุขาดพิกัด '+r.events.filter(e=>!hasCoords(e)).length+' เหตุ</p>'+mapSettings()+'</section>';
+  return '<section class="panel fullmap">'+layers+'<div class="twocol"><div>'+mapFrame()+'<p class="mapHint">'+(streetViewOnly?'เลื่อนแผนที่หรือซูมเพื่อดูถนนและสถานที่':guide+(state.overlay&&db.hasEvents?' · แตะข้าวหลามตัดเพื่อดูเหตุ':''))+'</p></div>'+search+'</div>'+(!streetViewOnly&&state.mode==='villages'?villageLegend():'')+'<p class="footnote">'+esc(r.p.label)+' · '+esc(state.area||'ทุกตำบล')+' · นับเหตุทุกประเภทร้านตามวันที่และตำบลที่เลือก · ร้านที่ใบอนุญาตมีผล ณ '+thaiDate(r.p.end)+' · ร้านขาดพิกัด '+(r.active.length-r.mapped.length)+' แห่ง · เหตุขาดพิกัด '+r.events.filter(e=>!hasCoords(e)).length+' เหตุ</p>'+mapSettings()+'</section>';
 }
 function matchesRegistryCoords(row){
   if(state.regCoords==='missing')return !hasCoords(row);

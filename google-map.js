@@ -87,10 +87,11 @@ function plotStreetMap(host,points,center,zoom,villages){
   visitLayers((b,color,select,selected)=>{
     L.rectangle([[b.south,b.west],[b.north,b.east]],{color:selected?'#132d23':'#52886f',weight:selected?4:1,fillColor:color,fillOpacity:.78}).on('click',select).addTo(map);
   },records=>{
-    const p=records[0],event=records.some(r=>r.kind==='event');
-    const title=records.length>1?records.length+' รายการที่พิกัดนี้':p.name||'อุบัติเหตุ '+p.id;
+    const p=records[0],event=groupedAccidentLevel(records);
+    const title=(records.length>1?records.length+' รายการที่พิกัดนี้':p.name||'อุบัติเหตุ '+p.id)+(event?' · '+event.label:'');
     const icon=L.divIcon({className:'atlasPin '+(event?'eventPin':'shopPin'),iconSize:[22,22],iconAnchor:[11,11]});
     const marker=L.marker([p.lat,p.lon],{icon,title,alt:title,zIndexOffset:event?100:0}).addTo(map);
+    if(event)marker.getElement().style.setProperty('--accident-color',event.color);
     marker.getElement().setAttribute('aria-label',title);
     marker.on('click',()=>pointGroup(records));
   });
@@ -133,8 +134,8 @@ async function drawGoogleBase(){
       const box=new api.Rectangle({map,bounds,fillColor,fillOpacity:.78,strokeWeight:selected?4:1,strokeColor:selected?'#132d23':'#52886f'});
       box.addListener('click',select);
     },records=>{
-      const p=records[0],event=records.some(p=>p.kind==='event');
-      const marker=new api.Marker({map,position:{lat:p.lat,lng:p.lon},title:records.length>1?records.length+' รายการ':p.name||p.id,icon:{path:event?'M 0,-1 L 1,0 0,1 -1,0 z':api.SymbolPath.CIRCLE,scale:6,fillColor:event?'#b73f35':'#137459',fillOpacity:1,strokeColor:'#fff',strokeWeight:1.3}});
+      const p=records[0],event=groupedAccidentLevel(records);
+      const marker=new api.Marker({map,position:{lat:p.lat,lng:p.lon},title:records.length>1?records.length+' รายการ':p.name||p.id,icon:{path:event?'M 0,-1 L 1,0 0,1 -1,0 z':api.SymbolPath.CIRCLE,scale:6,fillColor:event?.color||'#137459',fillOpacity:1,strokeColor:'#fff',strokeWeight:1.3}});
       marker.addListener('click',()=>pointGroup(records));
     });
   }catch{if(host.isConnected)mapsFailure()}

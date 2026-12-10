@@ -41,3 +41,21 @@ function report(){
   const events=db.events.filter(r=>scope(r)&&inPeriod(r.date));
   return {p,all,issued,active,mapped:active.filter(hasCoords),events};
 }
+
+const accidentLevels=[
+  {label:'เสียชีวิต',color:'#c73532'},
+  {label:'บาดเจ็บสาหัส',color:'#ef811b'},
+  {label:'บาดเจ็บเล็กน้อย',color:'#f4d438'},
+  {label:'ไม่ระบุหรืออื่น ๆ',color:'#7b8587'}
+];
+function accidentLevel(event){
+  if(Number(event.deaths)>0)return accidentLevels[0];
+  return accidentLevels.find(level=>level.label===String(event.severity||'').trim())||accidentLevels[3];
+}
+function groupedAccidentLevel(records){
+  const levels=records.filter(r=>r.kind==='event').map(accidentLevel);
+  return accidentLevels.find(level=>levels.includes(level));
+}
+function accidentLegend(){
+  return accidentLevels.map(level=>'<span><i class="diamond" style="background:'+level.color+'"></i>'+level.label+'</span>').join('');
+}

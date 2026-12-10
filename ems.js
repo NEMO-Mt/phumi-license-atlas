@@ -7,7 +7,7 @@ const emsCoord=p=>p?p.map(n=>n.toFixed(5)).join(', '):'ยังไม่ได�
 function emsView(r){
   const mapped=r.events.filter(hasCoords).length;
   return '<section class="panel"><div class="panelhead"><div><h2>เปรียบเทียบจุดจอดรถ 1 คัน</h2><p class="small">'+esc(r.p.label)+' · '+esc(state.area||'ทุกตำบล')+' · ใช้ได้ '+fmt(mapped)+' เหตุ · ขาดพิกัด '+fmt(r.events.length-mapped)+' เหตุ</p></div></div>'+
-    '<div class="emsLayout"><div><div id="emsMap" aria-label="แผนที่เลือกจุดจอดรถฉุกเฉิน"></div><p class="footnote">A จุดเดิม · B จุดทดลอง · วงกลมแสดงรัศมีเส้นตรง</p></div>'+
+    '<div class="emsLayout"><div><div id="emsMap" aria-label="แผนที่เลือกจุดจอดรถฉุกเฉิน"></div><p class="footnote">A จุดเดิม · B จุดทดลอง · วงกลมแสดงรัศมีเส้นตรง</p><div class="legend">'+accidentLegend()+'</div></div>'+
     '<aside class="lookup"><h3>กำหนดจุดจอด</h3><div id="emsStations"></div><details><summary>ระบุพิกัดโดยตรง</summary><form id="emsCoordForm"><label>จุดจอด <select name="station"><option value="a">A จุดเดิม</option><option value="b">B จุดทดลอง</option></select></label><label>ละติจูด<input required name="lat" type="number" min="-90" max="90" step="any"></label><label>ลองจิจูด<input required name="lng" type="number" min="-180" max="180" step="any"></label><button class="btn">ใช้พิกัดนี้</button></form></details><label for="emsRadius">รัศมีเส้นตรง (กม.)</label><input id="emsRadius" type="number" min="0.01" step="any" value="'+(Number.isFinite(emsDraft.radius)?emsDraft.radius:'')+'"><p class="footnote">ใช้รัศมีเดียวกันทั้งสองจุด</p>'+
     '<label><input id="emsShops" type="checkbox"> แสดงร้านที่มีพิกัด</label><p id="emsStatus" role="status"></p><div class="tools"><button class="btn primary" id="emsRun">ประเมินจุดนี้</button><button class="btn" id="emsClear">ล้างการเปรียบเทียบ</button></div></aside></div></section>'+
     '<div id="emsResults"></div><section class="panel section"><details id="emsHistory"><summary>ผลเปรียบเทียบที่บันทึกในเบราว์เซอร์นี้</summary><div id="emsSaved"></div><p id="emsHistoryStatus" role="status"></p></details></section>';
@@ -86,8 +86,8 @@ function mountEms(r){
     dots.clearLayers();
     for(const item of result?.rows||events.map(e=>({e}))){
       if(subgroup&&!subgroup(item))continue;
-      const e=item.e,color=emsColors[item.status]||'#a45034';
-      L.circleMarker([e.lat,e.lon],{radius:5,fillOpacity:.9,color:'#fff',weight:1,fillColor:color}).on('click',()=>showEvent(e.id)).addTo(dots);
+      const e=item.e,color=accidentLevel(e).color;
+      L.circleMarker([e.lat,e.lon],{radius:5,fillOpacity:.9,color:emsColors[item.status]||'#535b56',weight:1.5,fillColor:color}).on('click',()=>showEvent(e.id)).addTo(dots);
     }
   }
   function updateInputs(message){
