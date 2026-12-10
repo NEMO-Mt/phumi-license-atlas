@@ -258,11 +258,17 @@ function render(){
   if(streetMap){streetMap.remove();streetMap=null}
   const current=page(),r=report();document.title=pages[current][0]+' · ภูมิทะเบียน';$('#pageTitle').textContent=pages[current][0];$('#subtitle').textContent=pages[current][1];$('#source').textContent=db.demo?'ข้อมูลสาธิต':'ข้อมูลจากไฟล์';$('#filters').hidden=current==='import';
   document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+current)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-  $('#heroAction').innerHTML=current==='import'?icon('file')+' ดูรายงาน':icon('upload')+' นำเข้าไฟล์';$('#heroAction').onclick=()=>{location.hash=current==='import'?'overview':'import'};
+  const heroAction=$('#heroAction');
+  heroAction.hidden=current!=='import';
+  heroAction.innerHTML=icon('file')+' ดูรายงาน';
+  heroAction.onclick=()=>{location.hash='overview'};
   fillFilters();$('#periodLabel').textContent='รอบรายงาน '+r.p.label;
   content.innerHTML=current==='overview'?overview(r):current==='registry'?registry():current==='map'?fullMap(r):current==='ems'?emsView(r):importView();
   if(['overview','registry','map'].includes(current))content.insertAdjacentHTML('afterbegin',exportControls(current));
   if(current!=='import'){
+    if(current==='overview'&&!db.licenses.length&&!db.events.length){
+      content.insertAdjacentHTML('afterbegin','<section class="panel section"><p>ยังไม่มีข้อมูลสำหรับรายงาน</p><a class="btn primary" href="#import">นำเข้าไฟล์แรก</a></section>');
+    }
     const sources=['licenses','events'].map((kind,i)=>{
       const latest=db.history.slice().reverse().find(entry=>entry.kind===kind);
       const fallback=db.demo?'ข้อมูลสาธิต':kind==='events'&&!db.hasEvents?'ยังไม่มีชุดข้อมูลอุบัติเหตุ':'ไม่มีประวัติแหล่งข้อมูล';

@@ -30,3 +30,4 @@ nav{display:flex;align-self:stretch;gap:28px}nav a{display:flex;align-items:cent
 @media(max-width:780px){.emsLayout{grid-template-columns:1fr}.topinner nav{overflow-x:auto;justify-content:flex-start;gap:16px}.topinner nav a{flex:none}#emsMap{height:360px}}
 
 .qualityMetrics{display:flex;flex-wrap:wrap;gap:.8rem}.qualityMetrics>div{flex:1 1 9rem;background:#edf4ed;padding:1rem;border-radius:.7rem}.qualityMetrics strong{display:block;font-size:1.45rem}#qualityRows{max-height:28rem;overflow:auto}
+.heroBtn[hidden]{display:none}

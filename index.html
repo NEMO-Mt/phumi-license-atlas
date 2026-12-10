@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ภูมิทะเบียน · รายงานใบอนุญาตขาย</title><link rel="stylesheet" href="assets/leaflet/leaflet.css"><link rel="stylesheet" href="style.css"><script defer src="assets/leaflet/leaflet.js"></script>
-<script defer src="assets/jszip.min.js"></script><script defer src="demo-data.js"></script><script defer src="data.js?v=shop-filter-2"></script><script defer src="import.js?v=export-1"></script><script defer src="villages.js"></script><script defer src="google-map.js?v=shop-density-1"></script><script defer src="ems.js?v=export-1"></script><script defer src="export.js?v=shop-filter-2"></script><script defer src="app.js?v=shop-filter-2"></script></head>
+<title>ภูมิทะเบียน · รายงานใบอนุญาตขาย</title><link rel="stylesheet" href="assets/leaflet/leaflet.css"><link rel="stylesheet" href="style.css?v=import-shortcut-1"><script defer src="assets/leaflet/leaflet.js"></script>
+<script defer src="assets/jszip.min.js"></script><script defer src="demo-data.js"></script><script defer src="data.js?v=shop-filter-2"></script><script defer src="import.js?v=export-1"></script><script defer src="villages.js"></script><script defer src="google-map.js?v=shop-density-1"></script><script defer src="ems.js?v=export-1"></script><script defer src="export.js?v=shop-filter-2"></script><script defer src="app.js?v=import-shortcut-1"></script></head>
 <body><header class="top"><div class="shell topinner"><a class="brand" href="#overview" aria-label="ภูมิทะเบียน หน้าภาพรวม"><span class="brandmark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>ภูมิทะเบียน</a>
 <nav aria-label="หน้าหลัก"><a href="#overview">ภาพรวม</a><a href="#map">แผนที่พื้นที่</a><a href="#ems">จุดจอดรถฉุกเฉิน</a><a href="#registry">ทะเบียนร้าน</a><a href="#import">นำเข้าข้อมูล</a></nav>
 <span class="source" id="source"></span></div></header>
 <main class="shell">
-<section class="hero"><canvas id="contours" aria-hidden="true"></canvas><div class="herocopy"><p class="kicker"><span></span> รายงานเชิงพื้นที่</p><h1 id="pageTitle"></h1><p id="subtitle"></p></div><button id="heroAction" class="heroBtn"></button></section>
+<section class="hero"><canvas id="contours" aria-hidden="true"></canvas><div class="herocopy"><p class="kicker"><span></span> รายงานเชิงพื้นที่</p><h1 id="pageTitle"></h1><p id="subtitle"></p></div><button hidden id="heroAction" class="heroBtn"></button></section>
 <div id="filters"><label>ปีรายงาน<select id="year"></select></label><label>ช่วงเวลา<select id="month"></select></label><label>ตำบล<select id="area"></select></label><label>ประเภทร้าน<select id="shopType"></select></label><span id="periodLabel"></span></div>
 <div id="content"></div><p class="foot">ภูมิทะเบียน <span>ระบบรายงานทะเบียนใบอนุญาตขาย</span></p></main>
 <dialog id="detail"><form method="dialog"><button class="close" aria-label="ปิด">×</button></form><div id="detailBody"></div></dialog>
