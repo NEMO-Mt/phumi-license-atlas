@@ -46,7 +46,7 @@ const accidentLevels=[
   {label:'เสียชีวิต',color:'#c73532'},
   {label:'บาดเจ็บสาหัส',color:'#ef811b'},
   {label:'บาดเจ็บเล็กน้อย',color:'#f4d438'},
-  {label:'ไม่ระบุหรืออื่น ๆ',color:'#7b8587'}
+  {label:'ไม่ทราบ',color:'#7b8587'}
 ];
 function accidentLevel(event){
   if(Number(event.deaths)>0)return accidentLevels[0];

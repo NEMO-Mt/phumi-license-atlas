@@ -82,14 +82,14 @@ function mapDetail(){
     (events.length?'<h4>อุบัติเหตุในช่องนี้</h4>'+eventList(events):'');
 }
 function eventList(events){
-  return '<ul class="recordList">'+events.map(e=>'<li><button class="link" data-event="'+esc(e.id)+'">'+esc(e.id)+' · '+thaiDate(e.date)+' · '+esc(e.severity||'ไม่ระบุ')+'</button></li>').join('')+'</ul>';
+  return '<ul class="recordList">'+events.map(e=>'<li><button class="link" data-event="'+esc(e.id)+'">'+esc(e.id)+' · '+thaiDate(e.date)+' · '+esc(accidentLevel(e).label)+'</button></li>').join('')+'</ul>';
 }
 function showEvent(id){
   const event=db.events.find(e=>e.id===id);
   if(!event)return;
   const body=$('#detailBody');
   body.innerHTML='<h2>รายละเอียดอุบัติเหตุ</h2><p class="small">รหัสเหตุ '+esc(event.id)+'</p>'+
-    '<div class="severity"><span>ความรุนแรง</span><strong>'+esc(event.severity||'ไม่ระบุ')+'</strong></div>'+
+    '<div class="severity"><span>ความรุนแรง</span><strong>'+esc(accidentLevel(event).label)+'</strong></div>'+
     '<dl class="recordFields"><dt>วันที่เกิดเหตุ</dt><dd>'+thaiDate(event.date)+'</dd><dt>ตำบล</dt><dd>'+esc(event.area)+'</dd>'+
     '<dt>รายละเอียดเหตุ</dt><dd>'+esc(event.description||'ไม่ระบุ')+'</dd><dt>พิกัด</dt><dd>'+(hasCoords(event)?event.lat.toFixed(5)+', '+event.lon.toFixed(5):'ไม่ระบุ')+'</dd></dl>';
   if(event.time){
