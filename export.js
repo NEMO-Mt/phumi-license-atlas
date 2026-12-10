@@ -2,10 +2,10 @@
 
 const exportTitles={
   registry:'ทะเบียนร้าน',overview:'ภาพรวมใบอนุญาต',map:'แผนที่พื้นที่',
-  ems:'ประเมินจุดจอดรถฉุกเฉิน',survey:'เทียบร้านสำรวจ',import:'รายงานแถวที่ผิด'
+  ems:'ประเมินจุดจอดรถฉุกเฉิน',survey:'เทียบร้านสำรวจ',import:'รายการที่ต้องแก้'
 };
 function exportControls(scope){
-  const hint=scope==='map'?'เลือกช่องบนแผนที่เพื่อส่งออกรายชื่อร้านในช่องนั้น · ':scope==='registry'?'ใกล้หมดอายุ = ภายใน 30 วันนับจากวันสิ้นงวด · ':'';
+  const hint=scope==='map'?'เลือกช่องบนแผนที่เพื่อส่งออกรายชื่อร้านในช่องนั้น · ':scope==='registry'?'นับวันคงเหลือจากวันสิ้นงวด · ':'';
   return '<details class="panel section" data-export-scope="'+scope+'"><summary>ส่งออกข้อมูล · '+exportTitles[scope]+'</summary>'+
     '<div class="tools"><label>ตาราง <select aria-label="เลือกตารางที่จะส่งออก"></select></label>'+
     '<button type="button" class="btn" data-format="xlsx">Excel (.xlsx)</button> '+
@@ -30,14 +30,12 @@ function registryConditions(){
   return [coords[state.regCoords],state.search&&'ค้นหา “'+state.search+'”'].filter(Boolean).join(' · ');
 }
 function registryExports(r){
-  const issued=state.only==='issued', base=issued?'ใบอนุญาตที่ออกในงวด':'ร้านที่มีผล ณ สิ้นงวด';
-  const limit=exportDay(r.p.end);
-  limit.setUTCDate(limit.getUTCDate()+30);
-  const lastDay=limit.toISOString().slice(0,10);
-  const records=issued?r.issued:r.all.filter(l=>l.start<=r.p.end);
-  const expiring=registryRows(records.filter(l=>l.end>=r.p.end&&l.end<=lastDay)).sort((a,b)=>a.end.localeCompare(b.end));
-  return [shopExport('รายการทะเบียน',registryRows(issued?r.issued:r.active),base+' · '+registryConditions()),
-    shopExport('ใบอนุญาตใกล้หมดอายุ',expiring,base+' · '+registryConditions()+' · หมดอายุภายใน 0–30 วันนับจาก '+thaiDate(r.p.end))];
+  const issued=state.only==='issued', base=issued?'ใบอนุญาตที่ออกในงวด':state.expiry==='expired'?'ทะเบียนถึงวันสิ้นงวด':'ร้านที่มีผล ณ สิ้นงวด';
+  const days=Number(state.expiry)||30;
+  const visible=visibleRegistryRows(r);
+  const condition=base+' · '+registryConditions()+' · ณ '+thaiDate(r.p.end)+(state.expiry==='expired'?' · หมดอายุแล้ว':state.expiry?' · ภายใน '+days+' วัน':'');
+  const expiring=expiryRows(visible,r.p.end,days);
+  return [shopExport('รายการทะเบียน',visible,condition),shopExport('ใบอนุญาตใกล้หมดอายุ',expiring,condition+' · ภายใน '+days+' วัน')];
 }
 function overviewExports(r){
   const areas=areaSummary(r).map(([area,[issued,active,mapped,events]])=>[area,issued,active,mapped,db.hasEvents?events:null]);
@@ -77,8 +75,10 @@ function surveyExports(r){
 }
 function importExports(){
   const stage=stageImport(upload.parsed,upload.kind);
-  return [exportTable('แถวที่ผิด',['แถวในไฟล์ต้นฉบับ','เหตุผล'],stage.issues.map(i=>[i.line,i.reason]),
-    [upload.file,'ชีต '+upload.sheets[upload.index].name,upload.kind==='licenses'?'ทะเบียนใบอนุญาต':'อุบัติเหตุ'].join(' · '))];
+  const file=upload.file,sheet=upload.sheets[upload.index].name;
+  return [exportTable('รายการที่ต้องแก้',['ไฟล์','ชีต','แถวต้นฉบับ','ชื่อร้าน / รหัสเหตุ','ผลนำเข้า','ประเภทปัญหา','ค่าที่พบและเหตุผล'],
+    stage.rows.filter(r=>r.problems.length&&qualityMatches(r)).map(r=>[file,sheet,r.line,r.name,qualityActions[r.action],r.problems.map(p=>p.type).join(' · '),r.problems.map(p=>p.detail).join(' · ')]),
+    [file,sheet,stage.boundary,upload.qualityFilter||'ทุกแถว',upload.qualitySearch].filter(Boolean).join(' · '))];
 }
 function emsExportTables(r,s,result,subset,subsetLabel,shopGroup){
   const rows=result.rows.filter(row=>!subset||subset(row));

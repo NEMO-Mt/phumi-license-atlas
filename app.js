@@ -154,7 +154,7 @@ function fullMap(r){
   const layers='<div class="mapbar"><div class="switchModes" role="group" aria-label="รูปแบบแผนที่">'+modeButton('density','ความหนาแน่นร้าน')+'<button class="btn '+(streetViewOnly?'active':'')+'" data-mode="street" aria-pressed="'+streetViewOnly+'">Google Maps</button>'+modeButton('points','จุดร้านและอุบัติเหตุ')+modeButton('villages','รายหมู่บ้าน')+'</div><label class="overlayToggle" '+(streetViewOnly?'hidden':'')+'><input id="overlay" type="checkbox" '+(state.overlay?'checked ':'')+(db.hasEvents?'':'disabled')+'>'+(db.hasEvents?'แสดงอุบัติเหตุ':'ยังไม่มีข้อมูลอุบัติเหตุ')+'</label></div>';
   const guide=state.mode==='villages'?'แตะพื้นที่สีเพื่อดูยอดและรายชื่อในหมู่บ้าน':state.mode==='points'?'แตะจุดเขียวเพื่อดูร้าน':'แตะช่องสีเขียวเพื่อดูรายชื่อร้าน';
   const search='<aside class="lookup"><label for="mapSearch">ค้นหาร้านบนแผนที่</label><input type="search" id="mapSearch" placeholder="ชื่อร้าน ที่อยู่ หรือตำบล"><div id="mapResults" aria-live="polite"></div><div id="mapDetail"></div><details class="areaPicker" '+(state.selection?'open':'')+'><summary>เลือกพื้นที่จากรายชื่อ</summary><select id="cellPick" aria-label="พื้นที่บนแผนที่"></select></details></aside>';
-  return '<section class="panel fullmap">'+layers+'<div class="twocol"><div>'+mapFrame()+'<p class="mapHint">'+(streetViewOnly?'เลื่อนแผนที่หรือซูมเพื่อดูถนนและสถานที่':guide+(state.overlay&&db.hasEvents?' · แตะข้าวหลามตัดสีแดงเพื่อดูเหตุ':''))+'</p></div>'+search+'</div>'+(!streetViewOnly&&state.mode==='villages'?villageLegend():'')+'<p class="footnote">ร้านที่ใบอนุญาตมีผล ณ '+thaiDate(r.p.end)+' · ร้านขาดพิกัด '+(r.active.length-r.mapped.length)+' แห่ง · เหตุขาดพิกัด '+r.events.filter(e=>!hasCoords(e)).length+' เหตุ</p>'+mapSettings()+'</section>';
+  return '<section class="panel fullmap">'+layers+'<div class="twocol"><div>'+mapFrame()+'<p class="mapHint">'+(streetViewOnly?'เลื่อนแผนที่หรือซูมเพื่อดูถนนและสถานที่':guide+(state.overlay&&db.hasEvents?' · แตะข้าวหลามตัดสีแดงเพื่อดูเหตุ':''))+'</p></div>'+search+'</div>'+(!streetViewOnly&&state.mode==='villages'?villageLegend():'')+'<p class="footnote">'+esc(r.p.label)+' · '+esc(state.area||'ทุกตำบล')+' · นับเหตุทุกประเภทร้านตามวันที่และตำบลที่เลือก · ร้านที่ใบอนุญาตมีผล ณ '+thaiDate(r.p.end)+' · ร้านขาดพิกัด '+(r.active.length-r.mapped.length)+' แห่ง · เหตุขาดพิกัด '+r.events.filter(e=>!hasCoords(e)).length+' เหตุ</p>'+mapSettings()+'</section>';
 }
 function matchesRegistryCoords(row){
   if(state.regCoords==='missing')return !hasCoords(row);
@@ -167,7 +167,27 @@ function registry(){
     +option('present','มีพิกัด',state.regCoords==='present')
     +option('missing','ไม่มีพิกัด',state.regCoords==='missing')
     +'</select></label>';
-  return '<section class="panel"><div class="panelhead"><h2>รายการทะเบียน</h2><span class="small" id="registryCount"></span></div><div class="tools"><input type="search" id="search" placeholder="ค้นหาชื่อร้านหรือที่อยู่" aria-label="ค้นหาร้าน" value="'+esc(state.search)+'"><select id="regKind" aria-label="ฐานการนับ">'+option('active','ร้านที่มีผล ณ สิ้นงวด',state.only==='active')+option('issued','ใบอนุญาตที่ออกในงวด',state.only==='issued')+'</select>'+coordSelect+'</div><div id="registryResults"></div></section><div id="registrySurveys"></div>';
+  return '<section class="panel"><div class="panelhead"><h2>รายการทะเบียน</h2><span class="small" id="registryCount"></span></div><div class="tools"><input type="search" id="search" placeholder="ค้นหาชื่อร้านหรือที่อยู่" aria-label="ค้นหาร้าน" value="'+esc(state.search)+'"><select id="regKind" aria-label="ฐานการนับ">'+option('active',state.expiry==='expired'?'ทะเบียนถึงวันสิ้นงวด':'ร้านที่มีผล ณ สิ้นงวด',state.only==='active')+option('issued','ใบอนุญาตที่ออกในงวด',state.only==='issued')+'</select>'+coordSelect+'<label>อายุใบอนุญาต ณ '+thaiDate(period().end)+' <select id="expiry">'+['','30','60','90','expired'].map((key,i)=>option(key,['ทั้งหมด','ภายใน 30 วัน','ภายใน 60 วัน','ภายใน 90 วัน','หมดอายุแล้ว'][i],key===(state.expiry||''))).join('')+'</select></label></div><div id="registryResults"></div></section><div id="registrySurveys"></div>';
+}
+function daysRemaining(row,end){return (Date.parse(row.end)-Date.parse(end))/86400000}
+function expiryRows(records,end,windowDays){
+  const latest=new Map();
+  for(const row of db.licenses){
+    if(row.issued>end)continue;
+    const key=JSON.stringify([row.shop,row.licenseName||'']);
+    if(!latest.has(key)||latest.get(key)<row.end)latest.set(key,row.end);
+  }
+  return records.filter(row=>{
+    const days=daysRemaining(row,end);
+    return row.end===latest.get(JSON.stringify([row.shop,row.licenseName||'']))&&
+      (windowDays==='expired'?days<0:days>=0&&days<=Number(windowDays));
+  }).sort((a,b)=>a.end.localeCompare(b.end));
+}
+function visibleRegistryRows(r){
+  let rows=state.only==='issued'?r.issued:r.active;
+  if(state.expiry==='expired'&&state.only!=='issued')rows=r.all.filter(row=>row.start<=r.p.end);
+  rows=registryRows(rows);
+  return state.expiry?expiryRows(rows,r.p.end,state.expiry):rows;
 }
 function registryRows(records){
   const query=state.search.toLowerCase();
@@ -177,10 +197,10 @@ function registryRows(records){
     .sort((a,b)=>b.issued.localeCompare(a.issued));
 }
 function updateRegistryResults(r){
-  const rows=registryRows(state.only==='issued'?r.issued:r.active);
+  const rows=visibleRegistryRows(r);
   const limit=12;state.page=Math.min(state.page,Math.max(0,Math.ceil(rows.length/limit)-1));
   $('#registryCount').textContent=fmt(rows.length)+' รายการ';
-  $('#registryResults').innerHTML='<div class="overflow"><table><thead><tr><th>สถานประกอบการ</th><th>ตำบล</th><th>ประเภทกิจการ</th><th>วันที่ออก</th><th>วันที่หมดอายุ</th><th>พิกัด</th></tr></thead><tbody>'+ (rows.slice(state.page*limit,(state.page+1)*limit).map(l=>'<tr><td><button class="link" data-shop="'+esc(l.shop)+'">'+esc(l.name)+'</button></td><td>'+esc(l.area)+'</td><td>'+esc(l.type||'—')+'</td><td>'+thaiDate(l.issued)+'</td><td>'+thaiDate(l.end)+'</td><td>'+(hasCoords(l)?'มีพิกัด':'ขาดพิกัด')+'</td></tr>').join('')||'<tr><td colspan="6">ไม่พบรายการที่ตรงกับตัวกรอง</td></tr>')+'</tbody></table></div><div class="pager"><span class="small">หน้า '+(state.page+1)+' / '+Math.max(1,Math.ceil(rows.length/limit))+'</span><div class="tools"><button class="btn" data-pager="-1" '+(state.page?'':'disabled')+'>ก่อนหน้า</button><button class="btn" data-pager="1" '+((state.page+1)*limit>=rows.length?'disabled':'')+'>ถัดไป</button></div></div>';
+  $('#registryResults').innerHTML='<div class="overflow"><table><thead><tr><th>สถานประกอบการ</th><th>ตำบล</th><th>ประเภทกิจการ</th><th>วันที่ออก</th><th>วันที่หมดอายุ</th><th>พิกัด</th></tr></thead><tbody>'+ (rows.slice(state.page*limit,(state.page+1)*limit).map(l=>'<tr><td><button class="link" data-shop="'+esc(l.shop)+'">'+esc(l.name)+'</button></td><td>'+esc(l.area)+'</td><td>'+esc(l.type||'—')+'</td><td>'+thaiDate(l.issued)+'</td><td>'+thaiDate(l.end)+(state.expiry?'<small> · '+(daysRemaining(l,r.p.end)<0?'หมดอายุแล้ว':'เหลือ '+daysRemaining(l,r.p.end)+' วัน')+'</small>':'')+'</td><td>'+(hasCoords(l)?'มีพิกัด':'ขาดพิกัด')+'</td></tr>').join('')||'<tr><td colspan="6">ไม่พบรายการที่ตรงกับตัวกรอง</td></tr>')+'</tbody></table></div><div class="pager"><span class="small">หน้า '+(state.page+1)+' / '+Math.max(1,Math.ceil(rows.length/limit))+'</span><div class="tools"><button class="btn" data-pager="-1" '+(state.page?'':'disabled')+'>ก่อนหน้า</button><button class="btn" data-pager="1" '+((state.page+1)*limit>=rows.length?'disabled':'')+'>ถัดไป</button></div></div>';
   $('#registrySurveys').innerHTML=surveyPanel(r);
 }
 function surveyRows(r){
@@ -202,15 +222,15 @@ function sampleFile(){
 function previewImport(){
   if(!upload.parsed)return '';
   const p=upload.parsed,f=fields(upload.kind),stage=stageImport(p,upload.kind);
+  upload.reviewRows=stage.rows;
   const total=stage.valid.length+stage.updates.size;
   const preview=f.filter(([k])=>p.map[k]>=0).slice(0,7);
   return '<section class="panel section"><div class="panelhead"><div><h2>ตรวจหัวตารางและตัวอย่าง</h2><p class="small">'+esc(upload.file)+'</p></div><label>ชีต <select id="sheet">'+upload.sheets.map((s,i)=>option(i,s.name,i===upload.index)).join('')+'</select></label></div><details><summary>จับคู่คอลัมน์'+(stage.missing.length?' · ต้องเลือกเพิ่ม':'')+'</summary><div class="mapping">'+f.map(([k,label,,req])=>'<label>'+label+(req?' *':'')+'<select data-field="'+k+'">'+option(-1,'ไม่เลือก',p.map[k]<0)+p.headers.map((h,i)=>option(i,h,p.map[k]===i)).join('')+'</select></label>').join('')+'</div></details><div class="overflow section"><table><thead><tr><th>แถว</th>'+preview.map(x=>'<th>'+esc(x[1])+'</th>').join('')+'</tr></thead><tbody>'+p.rows.slice(0,5).map(({r,line})=>'<tr><td>'+line+'</td>'+preview.map(([k])=>'<td>'+esc(r[p.map[k]])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+
-  (stage.missing.length?'<p class="warn">เลือกคอลัมน์ '+esc(stage.missing.join(' · '))+'</p>':'<div class="facts" role="status">รายการใหม่ <b>'+stage.valid.length+'</b> รายการ'+(stage.updates.size?' · เติมรายละเอียดเหตุเดิม '+stage.updates.size+' เหตุ':'')+' · ซ้ำ '+stage.duplicates+' · ข้ามแถวผิดพลาด '+stage.issues.length+' · ขาดพิกัด '+stage.noCoords+'</div>')+
-  (stage.issues.length?'<details><summary>ดูแถวที่ต้องแก้</summary>'+stage.issues.map(v=>'<p class="small">แถว '+v.line+' · '+esc(v.reason)+'</p>').join('')+'</details>'+exportControls('import'):'')+
+  (stage.missing.length?'<p class="warn">เลือกคอลัมน์ '+esc(stage.missing.join(' · '))+'</p>':qualityPanel(stage))+
   '<p class="footnote">'+(db.demo?'เมื่อยืนยัน ระบบจะเริ่มชุดข้อมูลของคุณแทนข้อมูลสาธิต':'เมื่อยืนยัน ระบบจะบันทึกรายการตามผลตรวจด้านบน')+' · เก็บเฉพาะในเบราว์เซอร์นี้</p><button class="btn primary" data-action="confirm" '+(!total?'disabled':'')+'>ยืนยันนำเข้า '+total+' รายการ</button></section>';
 }
-function importView(){return '<section class="panel section"><div class="panelhead"><div><h2>เลือกไฟล์ข้อมูล</h2><p class="small">Excel (.xlsx) หรือ CSV (UTF-8) · รองรับหัวตารางสองชั้น</p></div><button class="link" data-action="sample">ดาวน์โหลดไฟล์ตัวอย่าง</button></div><div class="tools"><label>ชุดข้อมูล <select id="kind">'+option('licenses','ทะเบียนใบอนุญาต',upload.kind==='licenses')+option('events','อุบัติเหตุ',upload.kind==='events')+'</select></label></div><div class="upload">'+icon('upload')+'<label>เลือกไฟล์จากเครื่อง <input id="file" type="file" accept=".xlsx,.csv"></label></div>'+(upload.busy?'<p role="status">กำลังอ่านไฟล์…</p>':'')+(upload.error?'<p class="warn" role="alert">'+esc(upload.error)+'</p>':'')+'</section>'+previewImport()+(db.history.length?'<section class="panel section history"><h2>ประวัติการนำเข้า</h2>'+db.history.slice(-6).reverse().map(v=>'<p class="footnote">'+esc(v.name)+' · '+v.count+' รายการ · '+esc(v.time)+'</p>').join('')+'</section>':'')}
-function resetFile(){upload.seq++;Object.assign(upload,{file:'',sheets:[],index:0,parsed:null,error:'',busy:false})}
+function importView(){return '<section class="panel section"><div class="panelhead"><div><h2>เลือกไฟล์ข้อมูล</h2><p class="small">Excel (.xlsx) หรือ CSV (UTF-8) · ข้อมูลที่ยืนยันแล้วเก็บในเบราว์เซอร์นี้</p></div><button class="link" data-action="sample">ดาวน์โหลดไฟล์ตัวอย่าง</button></div><div class="tools"><label>ชุดข้อมูล <select id="kind">'+option('licenses','ทะเบียนใบอนุญาต',upload.kind==='licenses')+option('events','อุบัติเหตุ',upload.kind==='events')+'</select></label></div><div class="upload">'+icon('upload')+'<label>เลือกไฟล์จากเครื่อง <input id="file" type="file" accept=".xlsx,.csv"></label></div>'+(upload.busy?'<p role="status">กำลังอ่านไฟล์…</p>':'')+(upload.error?'<p class="warn" role="alert">'+esc(upload.error)+'</p>':'')+'</section>'+previewImport()+(db.history.length?'<section class="panel section history"><h2>ประวัติการนำเข้า</h2>'+db.history.slice().reverse().map(v=>'<p class="footnote">'+esc(v.name)+' · '+v.count+' รายการ · '+esc(v.time)+'</p>'+(v.review?'<details><summary>ผลตรวจ · '+esc(v.sheet)+' · '+v.checked+' แถว</summary><p>'+esc(v.boundary)+'</p>'+qualityTable(v.review)+'</details>':'')).join('')+'</section>':'')}
+function resetFile(){upload.reviewRows=[];upload.qualityFilter='';upload.qualitySearch='';upload.seq++;Object.assign(upload,{file:'',sheets:[],index:0,parsed:null,error:'',busy:false})}
 async function openFile(file){
   if(!file)return;resetFile();const seq=upload.seq;upload.file=file.name;upload.busy=true;render();
   try{const sheets=await readSheets(file);if(seq!==upload.seq)return;upload.sheets=sheets;upload.index=Math.max(0,sheets.findIndex(s=>s.rows.length));upload.parsed=getColumns(sheets[upload.index],upload.kind)}
@@ -222,9 +242,9 @@ function confirmImport(){
   const total=stage.valid.length+stage.updates.size;if(!total)return;
   const base=db.demo?{demo:false,licenses:[],events:[],hasEvents:false,history:[]}:db;
   const prior=base[upload.kind].map(row=>stage.updates.get(row.id)||row);
-  const next={...base,[upload.kind]:[...prior,...stage.valid],hasEvents:base.hasEvents||upload.kind==='events',history:[...base.history,{name:upload.file,count:total,time:new Date().toLocaleString('th-TH')}]};
+  const next={...base,[upload.kind]:[...prior,...stage.valid],hasEvents:base.hasEvents||upload.kind==='events',history:[...base.history,{name:upload.file,kind:upload.kind,sheet:upload.sheets[upload.index].name,boundary:stage.boundary,checked:stage.rows.length,review:stage.rows.filter(row=>row.problems.length),count:total,time:new Date().toLocaleString('th-TH')}]};
   try{localStorage.setItem(storageKey,JSON.stringify(next))}catch{upload.error='บันทึกข้อมูลไม่สำเร็จ พื้นที่เบราว์เซอร์อาจเต็ม';render();return}
-  db=next;state.year=Number([...stage.valid,...stage.updates.values()].map(r=>r.issued||r.date).sort().pop().slice(0,4));Object.assign(state,{month:0,area:'',shopType:'',regCoords:'all',selection:null,page:0,search:''});
+  db=next;state.year=Number([...stage.valid,...stage.updates.values()].map(r=>r.issued||r.date).sort().pop().slice(0,4));Object.assign(state,{month:0,area:'',shopType:'',regCoords:'all',expiry:'',selection:null,page:0,search:''});
   resetFile();location.hash='overview';
 }
 function shopDialog(shop,licenseId){
@@ -242,6 +262,14 @@ function render(){
   fillFilters();$('#periodLabel').textContent='รอบรายงาน '+r.p.label;
   content.innerHTML=current==='overview'?overview(r):current==='registry'?registry():current==='map'?fullMap(r):current==='ems'?emsView(r):importView();
   if(['overview','registry','map'].includes(current))content.insertAdjacentHTML('afterbegin',exportControls(current));
+  if(current!=='import'){
+    const sources=['licenses','events'].map((kind,i)=>{
+      const latest=db.history.slice().reverse().find(entry=>entry.kind===kind);
+      const fallback=db.demo?'ข้อมูลสาธิต':kind==='events'&&!db.hasEvents?'ยังไม่มีชุดข้อมูลอุบัติเหตุ':'ไม่มีประวัติแหล่งข้อมูล';
+      return (i?'อุบัติเหตุ':'ทะเบียนร้าน')+' · '+(latest?latest.name+' · '+latest.time:fallback);
+    });
+    content.insertAdjacentHTML('beforeend','<details class="panel section"><summary>ที่มาของข้อมูล · '+esc(r.p.label)+'</summary><p>'+sources.map(esc).join('<br>')+'</p><p>'+esc(villageSource()?.name||'ไม่มีขอบเขตหมู่บ้าน')+'</p></details>');
+  }
   if(current==='registry')updateRegistryResults(r);
   if(current==='ems')mountEms(r);
   drawContours();paintMap();mapDetail();drawGoogleBase();
@@ -254,6 +282,7 @@ function goMap(id){state.selection=id||null;if(page()!=='map')location.hash='map
 content.addEventListener('click',e=>{
   const b=e.target.closest('button');
   if(!b){if(e.target.id==='mapCanvas'&&mapPick){const rect=e.target.getBoundingClientRect();pickMapPoint(e.clientX-rect.left,e.clientY-rect.top)}return}
+  if('quality'in b.dataset){upload.qualityFilter=b.dataset.quality;render();return}
   if('pager'in b.dataset){state.page+=Number(b.dataset.pager);render();return}
   if('month'in b.dataset){state.month=Number(b.dataset.month);state.selection=null;render();return}
   if('area'in b.dataset){state.area=b.dataset.area;goMap();return}
@@ -262,7 +291,7 @@ content.addEventListener('click',e=>{
   if('event'in b.dataset){showEvent(b.dataset.event);return}
   const action=b.dataset.action;
   if(action==='map'||action==='events'){if(action==='events')state.overlay=true;goMap()}
-  else if(action==='issued'||action==='active'){state.only=action;state.regCoords='all';state.search='';state.page=0;location.hash='registry'}
+  else if(action==='issued'||action==='active'){state.expiry='';state.only=action;state.regCoords='all';state.search='';state.page=0;location.hash='registry'}
   else if(action==='print')window.print();else if(action==='sample')sampleFile();else if(action==='confirm')confirmImport();
 });
 $('#detailBody').addEventListener('click',e=>{
@@ -274,15 +303,17 @@ content.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='file'){openFile(t.files[0]);return}
   if(t.id==='kind'){resetFile();upload.kind=t.value}
-  else if(t.id==='sheet'){upload.index=Number(t.value);try{upload.parsed=getColumns(upload.sheets[upload.index],upload.kind);upload.error=''}catch(err){upload.parsed={headers:[],map:Object.fromEntries(fields(upload.kind).map(f=>[f[0],-1])),rows:[]};upload.error=err.message}}
+  else if(t.id==='sheet'){upload.qualityFilter='';upload.qualitySearch='';upload.index=Number(t.value);try{upload.parsed=getColumns(upload.sheets[upload.index],upload.kind);upload.error=''}catch(err){upload.parsed={headers:[],map:Object.fromEntries(fields(upload.kind).map(f=>[f[0],-1])),rows:[]};upload.error=err.message}}
   else if(t.dataset.field){upload.parsed.map[t.dataset.field]=Number(t.value);render();content.querySelector('details').open=true;content.querySelector('[data-field="'+t.dataset.field+'"]').focus();return}
   else if(t.id==='overlay')state.overlay=t.checked;
   else if(t.id==='cellPick')state.selection=t.value||null;
+  else if(t.id==='expiry'){state.expiry=t.value;state.page=0}
   else if(t.id==='regKind'){state.only=t.value;state.page=0}
   else if(t.id==='regCoords'){state.regCoords=t.value;state.page=0}
   else return;render();
 });
 content.addEventListener('input',e=>{
+  if(e.target.id==='qualitySearch'){upload.qualitySearch=e.target.value;$('#qualityRows').innerHTML=qualityTable(upload.reviewRows.filter(qualityMatches));return}
   if(e.target.id!=='search')return;
   state.search=e.target.value;
   state.page=0;

@@ -75,32 +75,79 @@ function parseDate(value,epoch1904){
   const check=new Date(Date.UTC(y,m-1,d));
   return y>=1900&&y<=2200&&check.getUTCFullYear()===y&&check.getUTCMonth()===m-1&&check.getUTCDate()===d?iso(y,m,d):'';
 }
+const qualityActions={add:'เพิ่ม',update:'เติมรายละเอียดเหตุเดิม',skip:'ข้ามรายการ'};
 function stageImport(sheet,kind){
-  const f=fields(kind),missing=f.filter(([k,,,req])=>req&&sheet.map[k]<0);
-  const updates=new Map();
-  if(missing.length)return {missing:missing.map(v=>v[1]),valid:[],issues:[],duplicates:0,noCoords:0,updates};
-  const existingEvents=new Map((kind==='events'&&!db.demo?db.events:[]).map(e=>[e.id,e]));
-  const ids=new Set((db.demo?[]:db[kind]).map(r=>r.id)),valid=[],issues=[];let duplicates=0,noCoords=0;
+  const schema=fields(kind);
+  const missing=schema.filter(([key,,,required])=>required&&!(sheet.map[key]>=0)).map(field=>field[1]);
+  const result={missing,valid:[],updates:new Map(),rows:[],boundary:''};
+  if(missing.length)return result;
+  const source=villageSource();
+  result.boundary=source?.name||'ยังตรวจพิกัดนอกพื้นที่ไม่ได้';
+  const polygons=source?.features.flatMap(polygonsOf);
+  const existing=new Map((db.demo?[]:db[kind]).map(record=>[record.id,record]));
+  const seen=new Set(existing.keys());
   for(const {line,r} of sheet.rows){
-    const obj=Object.fromEntries(f.map(([k])=>[k,String(r[sheet.map[k]]??'').trim()]));
-    for(const key of (kind==='licenses'?['issued','start','end']:['date']))obj[key]=parseDate(obj[key],sheet.epoch1904);
-    const bad=f.filter(([k,,,req])=>req&&!obj[k]).map(v=>v[1]);
-    if(bad.length||(kind==='licenses'&&obj.end<obj.start)){issues.push({line,reason:bad.length?'ตรวจ '+bad.join(', '):'วันหมดอายุก่อนวันที่มีผล'});continue}
-    obj.area=obj.area||'ไม่ระบุตำบล';
-    const lat=obj.lat===''?NaN:Number(obj.lat),lon=obj.lon===''?NaN:Number(obj.lon);
-    const ok=Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&(lat!==0||lon!==0);
-    obj.lat=ok?lat:null;obj.lon=ok?lon:null;
-    if(kind==='licenses'){obj.address=[obj.address,obj.village&&'หมู่ '+obj.village,obj.lane&&'ซอย '+obj.lane,obj.road&&'ถนน '+obj.road,obj.province].filter(Boolean).join(' ');
-      obj.shop=obj.shop||JSON.stringify([obj.name,obj.area,obj.address]);obj.id=JSON.stringify([obj.id||obj.shop,obj.start,obj.end,obj.issued]);}
-    else if(!obj.id){issues.push({line,reason:'ต้องมีรหัสเหตุเพื่อแยกแต่ละเหตุและป้องกันการนับซ้ำ'});continue}
-    if(ids.has(obj.id)){
-      const old=updates.get(obj.id)||existingEvents.get(obj.id);
-      if(old&&old.date===obj.date&&((!old.severity&&obj.severity)||(!old.description&&obj.description))){
-        updates.set(old.id,{...old,severity:old.severity||obj.severity,description:old.description||obj.description});
-      }else{duplicates++}
-      continue;
+    const obj=Object.fromEntries(schema.map(([key])=>[key,String(r[sheet.map[key]]??'').trim()]));
+    const item={line,name:obj.name||obj.id||'—',action:'add',problems:[]};
+    result.rows.push(item);
+    function problem(type,detail,block=false){
+      item.problems.push({type,detail});
+      if(block)item.action='skip';
     }
-    ids.add(obj.id);if(!ok)noCoords++;valid.push(obj);
+    for(const [key,label,,required] of schema){
+      if(required&&!obj[key])problem('ข้อมูลไม่ครบ','ขาด'+label,true);
+    }
+    for(const key of kind==='licenses'?['issued','start','end']:['date']){
+      const raw=obj[key];
+      obj[key]=parseDate(raw,sheet.epoch1904);
+      if(raw&&!obj[key])problem('วันที่ผิด',schema.find(f=>f[0]===key)[1]+' “'+raw+'” อ่านไม่ได้',true);
+    }
+    if(obj.start&&obj.end&&obj.end<obj.start)problem('วันที่ผิด','วันหมดอายุ '+thaiDate(obj.end)+' ก่อนวันเริ่ม '+thaiDate(obj.start),true);
+    const lat=Number(obj.lat),lon=Number(obj.lon);
+    const coords=obj.lat+' / '+obj.lon;
+    if(!obj.lat||!obj.lon||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||(!lat&&!lon)){
+      problem('พิกัดขาดหรือผิด','ละติจูด / ลองจิจูด “'+coords+'” แสดงบนแผนที่ไม่ได้');
+      obj.lat=obj.lon=null;
+    }else{
+      obj.lat=lat;obj.lon=lon;
+      if(polygons&&!polygons.some(([outer,...holes])=>inRing(lon,lat,outer)&&!holes.some(h=>inRing(lon,lat,h))))
+        problem('นอกพื้นที่',coords+' อยู่นอก '+source.name);
+    }
+    obj.area=obj.area||'ไม่ระบุตำบล';
+    if(kind==='licenses'){
+      obj.address=[obj.address,obj.village&&'หมู่ '+obj.village,obj.lane&&'ซอย '+obj.lane,obj.road&&'ถนน '+obj.road,obj.province].filter(Boolean).join(' ');
+      obj.shop=obj.shop||JSON.stringify([obj.name,obj.area,obj.address]);
+      obj.id=JSON.stringify([obj.id||obj.shop,obj.start,obj.end,obj.issued]);
+    }
+    if(seen.has(obj.id)){
+      const old=result.updates.get(obj.id)||existing.get(obj.id);
+      if(kind==='events'&&old&&old.date===obj.date&&((!old.severity&&obj.severity)||(!old.description&&obj.description))){
+        if(item.action!=='skip'){
+          item.action='update';
+          result.updates.set(old.id,{...old,severity:old.severity||obj.severity,description:old.description||obj.description});
+        }
+      }else problem('ข้อมูลซ้ำ','พบรหัสรายการเดียวกันในไฟล์หรือทะเบียนเดิม',true);
+    }
+    if(item.action==='add'){result.valid.push(obj);seen.add(obj.id)}
   }
-  return {missing:[],valid,issues,duplicates,noCoords,updates};
+  return result;
+}
+function qualityGroup(row){return row.action==='skip'?'ข้ามรายการ':row.problems.length?'นำเข้าได้แต่ต้องตรวจสอบ':'พร้อมนำเข้า'}
+function qualityMatches(row){
+  const filter=upload.qualityFilter;
+  return (!filter||qualityGroup(row)===filter||row.problems.some(p=>p.type===filter))&&
+    row.name.toLowerCase().includes((upload.qualitySearch||'').trim().toLowerCase());
+}
+function qualityTable(rows){
+  return '<div class="overflow"><table><thead><tr><th>แถวต้นฉบับ</th><th>ชื่อร้าน / รหัสเหตุ</th><th>ผลนำเข้า</th><th>ค่าที่พบและเหตุผล</th></tr></thead><tbody>'+
+    (rows.map(r=>'<tr><td>'+r.line+'</td><td>'+esc(r.name)+'</td><td>'+qualityActions[r.action]+'</td><td>'+esc(r.problems.map(p=>p.detail).join(' · ')||'ผ่านการตรวจ')+'</td></tr>').join('')||'<tr><td colspan="4">ไม่มีรายการตรงเงื่อนไข</td></tr>')+'</tbody></table></div>';
+}
+function qualityPanel(stage){
+  const groups=['พร้อมนำเข้า','นำเข้าได้แต่ต้องตรวจสอบ','ข้ามรายการ'];
+  const types=[...new Set(stage.rows.flatMap(row=>row.problems.map(p=>p.type)))];
+  const button=(key,label)=>'<button type="button" class="btn '+((upload.qualityFilter||'')===key?'primary':'')+'" data-quality="'+esc(key)+'">'+label+'</button>';
+  return '<h3>ตรวจคุณภาพข้อมูล</h3><p>'+esc(upload.file)+' · '+esc(upload.sheets[upload.index].name)+' · ตรวจ '+stage.rows.length+' แถว</p><div class="tools">'+
+    button('','ทุกแถว')+groups.map(g=>button(g,g+' '+stage.rows.filter(r=>qualityGroup(r)===g).length)).join('')+'</div><div class="tools">'+types.map(t=>button(t,t)).join('')+
+    '<label>ค้นหาชื่อร้านหรือรหัสเหตุ <input type="search" id="qualitySearch" value="'+esc(upload.qualitySearch)+'"></label></div><p class="footnote">'+esc(stage.boundary)+'</p><div id="qualityRows">'+qualityTable(stage.rows.filter(qualityMatches))+'</div>'+exportControls('import')+
+    '<p class="facts">เพิ่ม '+stage.valid.length+' รายการ · อัปเดต '+stage.updates.size+' รายการ · ข้าม '+stage.rows.filter(r=>r.action==='skip').length+' แถว</p>';
 }

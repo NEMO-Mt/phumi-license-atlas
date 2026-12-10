@@ -50,13 +50,13 @@ function visitLayers(addCell,addPoint){
   const lat=y=>Math.asin(Math.min(1,Math.max(-1,y*500*k/R)))/rad;
   const lon=x=>x*500/(R*rad*k);
   for(const [key,g] of gridDetails){
-    if(state.mode==='density'&&g.shops.length){
+    if(state.mode==='density'){
       const [x,y]=key.split(',').map(Number);
       addCell({south:lat(y),north:lat(y+1),west:lon(x),east:lon(x+1)},shopDensityColor(g.shops.length),()=>{
         state.selection=key;
         if(page()!=='map'){location.hash='map';return}
-        mapDetail();$('#cellPick').value=key;
-      });
+        render();
+      },key===state.selection);
     }
     for(const p of (state.mode==='points'?g.shops.concat(g.events):g.events)){
       const position=p.lat+','+p.lon;
@@ -84,8 +84,8 @@ function plotStreetMap(host,points,center,zoom,villages){
     }
     map.fitBounds(bounds,{padding:[12,12],maxZoom:16});
   }
-  visitLayers((b,color,select)=>{
-    L.rectangle([[b.south,b.west],[b.north,b.east]],{color:'#52886f',weight:1,fillColor:color,fillOpacity:.78}).on('click',select).addTo(map);
+  visitLayers((b,color,select,selected)=>{
+    L.rectangle([[b.south,b.west],[b.north,b.east]],{color:selected?'#132d23':'#52886f',weight:selected?4:1,fillColor:color,fillOpacity:.78}).on('click',select).addTo(map);
   },records=>{
     const p=records[0],event=records.some(r=>r.kind==='event');
     const title=records.length>1?records.length+' รายการที่พิกัดนี้':p.name||'อุบัติเหตุ '+p.id;
@@ -129,8 +129,8 @@ async function drawGoogleBase(){
       map.data.addListener('click',e=>villageDialog(villages[e.feature.getProperty('index')]));
       map.fitBounds(bounds,12);
     }
-    visitLayers((bounds,fillColor,select)=>{
-      const box=new api.Rectangle({map,bounds,fillColor,fillOpacity:.78,strokeWeight:1,strokeColor:'#52886f'});
+    visitLayers((bounds,fillColor,select,selected)=>{
+      const box=new api.Rectangle({map,bounds,fillColor,fillOpacity:.78,strokeWeight:selected?4:1,strokeColor:selected?'#132d23':'#52886f'});
       box.addListener('click',select);
     },records=>{
       const p=records[0],event=records.some(p=>p.kind==='event');
