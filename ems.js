@@ -9,6 +9,8 @@ function emsView(r){
   return '<section class="panel"><div class="panelhead"><div><h2>เปรียบเทียบจุดจอดรถ 1 คัน</h2><p class="small">'+esc(r.p.label)+' · '+esc(state.area||'ทุกตำบล')+' · ใช้ได้ '+fmt(mapped)+' เหตุ · ขาดพิกัด '+fmt(r.events.length-mapped)+' เหตุ</p></div></div>'+
     '<div class="emsLayout"><div><div id="emsMap" aria-label="แผนที่เลือกจุดจอดรถฉุกเฉิน"></div><p class="footnote">A จุดเดิม · B จุดทดลอง · วงกลมแสดงรัศมีเส้นตรง</p><div class="legend">'+accidentLegend()+'</div></div>'+
     '<aside class="lookup"><h3>กำหนดจุดจอด</h3><div id="emsStations"></div><details><summary>ระบุพิกัดโดยตรง</summary><form id="emsCoordForm"><label>จุดจอด <select name="station"><option value="a">A จุดเดิม</option><option value="b">B จุดทดลอง</option></select></label><label>ละติจูด<input required name="lat" type="number" min="-90" max="90" step="any"></label><label>ลองจิจูด<input required name="lng" type="number" min="-180" max="180" step="any"></label><button class="btn">ใช้พิกัดนี้</button></form></details><label for="emsRadius">รัศมีเส้นตรง (กม.)</label><input id="emsRadius" type="number" min="0.01" step="any" value="'+(Number.isFinite(emsDraft.radius)?emsDraft.radius:'')+'"><p class="footnote">ใช้รัศมีเดียวกันทั้งสองจุด</p>'+
+    '<details id="hospitalOptions"><summary>เกณฑ์ระยะถึงโรงพยาบาล</summary><label>ระยะที่ถือว่าไกล (กม.)<input type="number" id="farKm" min="0" step="any" value="10"></label><p class="footnote">ใช้คอลัมน์ “ระยะจากเหตุถึงโรงพยาบาล (กม.)” ของแต่ละเหตุ หากไม่มีระยะในไฟล์ สามารถระบุโรงพยาบาลอ้างอิงเพื่อวัดระยะเส้นตรงจากเหตุ</p><label>ละติจูดโรงพยาบาล<input type="number" id="hospitalLat" min="-90" max="90" step="any"></label><label>ลองจิจูดโรงพยาบาล<input type="number" id="hospitalLon" min="-180" max="180" step="any"></label></details>'+
+    '<button type="button" class="btn" id="recommendB">แนะนำจุดจอด B สูงสุด 3 จุด</button><div id="recommendations" aria-live="polite"></div>'+
     '<label><input id="emsShops" type="checkbox"> แสดงร้านที่มีพิกัด</label><p id="emsStatus" role="status"></p><div class="tools"><button class="btn primary" id="emsRun">ประเมินจุดนี้</button><button class="btn" id="emsClear">ล้างการเปรียบเทียบ</button></div></aside></div></section>'+
     '<div id="emsResults"></div><section class="panel section"><details id="emsHistory"><summary>ผลเปรียบเทียบที่บันทึกในเบราว์เซอร์นี้</summary><div id="emsSaved"></div><p id="emsHistoryStatus" role="status"></p></details></section>';
 }
@@ -20,6 +22,32 @@ function coverage(events,a,b,radius){
     const status=before?(after?'both':'lost'):(after?'gained':'outside');
     return {e,before,after,status};
   });
+}
+function recommendParking(events,radius,farKm,hospital){
+  const cells=new Map();
+  const points=events.map(e=>{
+    const {x,y}=projectedPoint(e),key=gridCellAt(x,y);
+    if(!cells.has(key))cells.set(key,{lat:0,lon:0,n:0,key});
+    const cell=cells.get(key);
+    cell.lat+=e.lat;cell.lon+=e.lon;cell.n++;
+    const position=L.latLng(e.lat,e.lon);
+    const distance=Number.isFinite(e.hospitalKm)?e.hospitalKm:hospital?position.distanceTo(hospital)/1000:null;
+    return {position,distance,level:accidentLevel(e).label};
+  });
+  const ranked=[];
+  for(const cell of cells.values()){
+    const position=L.latLng(cell.lat/cell.n,cell.lon/cell.n);
+    let count=0,fatal=0,serious=0,known=0,far=0;
+    for(const point of points){
+      if(position.distanceTo(point.position)>radius*1000)continue;
+      count++;
+      if(point.level==='เสียชีวิต')fatal++;
+      if(point.level==='บาดเจ็บสาหัส')serious++;
+      if(point.distance!==null){known++;if(point.distance>farKm)far++}
+    }
+    if(count)ranked.push({position,count,fatal,serious,known,far,score:count+2*fatal+serious+far,key:cell.key});
+  }
+  return ranked.sort((a,b)=>b.score-a.score||b.count-a.count||a.key.localeCompare(b.key)).slice(0,3);
 }
 function savedAssessments(){
   try{const list=JSON.parse(localStorage.getItem(emsSavedKey)||'[]');return Array.isArray(list)?list:[]}catch{return []}
@@ -112,10 +140,12 @@ function mountEms(r){
     result=null;summary=null;subgroup=null;$('#emsResults').replaceChildren();paintBoundaries();plotEvents();drawStations();updateInputs(message);
   }
   function place(k,p){
+    resetSuggestions();
     draft[k]=[p.lat,p.lng];draft.placing=k==='a'&&!draft.b?'b':null;
     dirty(draft.wasAssessed?'ตำแหน่งเปลี่ยนแล้ว กดประเมินใหม่เพื่ออัปเดตผล':null);
   }
   function clearComparison(){
+    resetSuggestions();
     Object.assign(draft,{a:null,b:null,placing:'a',wasAssessed:false});
     $('#emsCoordForm').reset();
     dirty('ล้างการเปรียบเทียบแล้ว แตะบนแผนที่เพื่อวางจุด A');
@@ -123,6 +153,55 @@ function mountEms(r){
     $('#emsStations [data-station="a"]').focus({preventScroll:true});
     $('#emsMap').scrollIntoView({block:'center'});
   }
+  const suggestions=L.layerGroup().addTo(map),preview=L.layerGroup().addTo(map);
+  const list=$('#recommendations');
+  let ranked=[];
+  function resetSuggestions(){
+    suggestions.clearLayers();preview.clearLayers();ranked=[];list.replaceChildren();
+  }
+  function compareWithA(point){
+    if(!draft.a)return '';
+    const rows=coverage(events,draft.a,point,draft.radius);
+    const gained=rows.filter(row=>row.status==='gained').length;
+    const lost=rows.filter(row=>row.status==='lost').length;
+    return '<p>เทียบ A · ครอบคลุมเพิ่ม '+gained+' เหตุ · หลุดจากรัศมี '+lost+' เหตุ</p>';
+  }
+  function previewPoint(i){
+    const point=ranked[i].position;
+    preview.clearLayers();
+    L.circle(point,{radius:draft.radius*1000,weight:2,color:'#594aa1',dashArray:'4 5',interactive:false}).addTo(preview);
+    map.fitBounds(preview.getLayers()[0].getBounds(),{padding:[12,12],maxZoom:16});
+  }
+  $('#recommendB').onclick=()=>{
+    resetSuggestions();
+    const lat=$('#hospitalLat'),lon=$('#hospitalLon'),threshold=$('#farKm');
+    if(!events.length){list.textContent='ไม่มีเหตุที่มีพิกัดตามตัวกรอง';return}
+    if(!Number.isFinite(draft.radius)||draft.radius<0.01){list.textContent='กรุณาระบุรัศมีอย่างน้อย 0.01 กม.';return}
+    if(!Number.isFinite(threshold.valueAsNumber)||!threshold.validity.valid||!lat.validity.valid||!lon.validity.valid||Boolean(lat.value)!==Boolean(lon.value)){
+      list.textContent='ตรวจเกณฑ์ระยะทาง และกรอกพิกัดโรงพยาบาลให้ครบทั้งคู่หรือเว้นว่างทั้งคู่';return;
+    }
+    const hospital=lat.value?L.latLng(lat.valueAsNumber,lon.valueAsNumber):null;
+    ranked=recommendParking(events,draft.radius,threshold.valueAsNumber,hospital);
+    list.innerHTML='<p class="footnote">พื้นที่น่าสำรวจจากตำแหน่งเฉลี่ยของเหตุในแต่ละช่อง 500 ม. โปรดตรวจสถานที่จอดจริง · คะแนนทดลอง: เหตุละ 1 เพิ่ม 2 สำหรับเสียชีวิต หรือ 1 สำหรับสาหัส และเพิ่ม 1 เมื่อไกลโรงพยาบาลเกิน '+threshold.valueAsNumber+' กม.</p>'+
+      (ranked.length?'':'<p>ไม่มีพื้นที่ที่ครอบคลุมเหตุในรัศมีนี้</p>')+
+      ranked.map((v,i)=>'<div class="facts"><b>อันดับ '+(i+1)+' · '+v.score+' คะแนน</b><p>ครอบคลุม '+v.count+' เหตุ · เสียชีวิต '+v.fatal+' · สาหัส '+v.serious+'</p><p>'+(!v.known?'ไม่มีระยะถึงโรงพยาบาล · ใช้จำนวนเหตุและความรุนแรง':'ไกลโรงพยาบาล '+v.far+' เหตุ · มีระยะทาง '+v.known+' จาก '+v.count+' เหตุ')+'</p>'+compareWithA(v.position)+'<small>'+emsCoord([v.position.lat,v.position.lng])+'</small><div class="tools"><button class="btn" data-look="'+i+'">ดูรัศมี</button><button class="btn" data-use="'+i+'">ใช้จุดนี้เป็น B</button></div></div>').join('');
+    ranked.forEach((v,i)=>{
+      const icon=L.divIcon({className:'emsPin recommendPin',html:String(i+1),iconSize:[26,26],iconAnchor:[13,13]});
+      L.marker(v.position,{icon,title:'จุดแนะนำ '+(i+1)}).on('click',()=>previewPoint(i)).addTo(suggestions);
+    });
+  };
+  list.onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.look!==undefined)previewPoint(Number(b.dataset.look));
+    if(b.dataset.use!==undefined){
+      const point=ranked[Number(b.dataset.use)].position;
+      place('b',point);map.panTo(point);
+      if(!draft.a){draft.placing='a';updateInputs()}
+    }
+  };
+  $('#hospitalOptions').addEventListener('input',resetSuggestions);
+  $('#emsRadius').addEventListener('input',resetSuggestions);
+  $('#emsClear').addEventListener('click',resetSuggestions);
   $('#emsStations').onclick=e=>{const b=e.target.closest('[data-station]');if(b){draft.placing=b.dataset.station;updateInputs()}};
   $('#emsCoordForm').onsubmit=e=>{
     e.preventDefault();

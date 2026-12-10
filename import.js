@@ -8,6 +8,7 @@ const accidentFields=[
   ['date','วันที่เกิดเหตุ',['วันที่เกิดเหตุ','วันเวลาเกิดเหตุ','วันที่'],true],
   ['id','รหัสเหตุ',['รหัสเหตุ','เลขที่เหตุ'],true],
   ...licenseFields.filter(f=>['area','lat','lon'].includes(f[0])),
+  ['hospitalKm','ระยะจากเหตุถึงโรงพยาบาล (กม.)',['ระยะจากเหตุถึงโรงพยาบาล(กม.)','ระยะทางไปโรงพยาบาล(กม.)','hospitalkm']],
   ['severity','ความรุนแรง',['ความรุนแรง','ระดับความรุนแรง','ความรุนแรงของอุบัติเหตุ','severity']],
   ['description','รายละเอียดเหตุ',['รายละเอียดเหตุ','รายละเอียดอุบัติเหตุ','รายละเอียด','ลักษณะการเกิดเหตุ','description']]
 ];
@@ -103,6 +104,14 @@ function stageImport(sheet,kind){
       if(raw&&!obj[key])problem('วันที่ผิด',schema.find(f=>f[0]===key)[1]+' “'+raw+'” อ่านไม่ได้',true);
     }
     if(obj.start&&obj.end&&obj.end<obj.start)problem('วันที่ผิด','วันหมดอายุ '+thaiDate(obj.end)+' ก่อนวันเริ่ม '+thaiDate(obj.start),true);
+    if(kind==='events'){
+      const raw=obj.hospitalKm;
+      obj.hospitalKm=raw===''?null:Number(raw);
+      if(raw&&(!Number.isFinite(obj.hospitalKm)||obj.hospitalKm<0)){
+        problem('ระยะทางผิด','ระยะถึงโรงพยาบาล “'+raw+'” ต้องเป็นกิโลเมตรตั้งแต่ 0 ขึ้นไป');
+        obj.hospitalKm=null;
+      }
+    }
     const lat=Number(obj.lat),lon=Number(obj.lon);
     const coords=obj.lat+' / '+obj.lon;
     if(!obj.lat||!obj.lon||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||(!lat&&!lon)){
@@ -121,10 +130,10 @@ function stageImport(sheet,kind){
     }
     if(seen.has(obj.id)){
       const old=result.updates.get(obj.id)||existing.get(obj.id);
-      if(kind==='events'&&old&&old.date===obj.date&&((!old.severity&&obj.severity)||(!old.description&&obj.description))){
+      if(kind==='events'&&old&&old.date===obj.date&&((!old.severity&&obj.severity)||(!old.description&&obj.description)||(old.hospitalKm==null&&obj.hospitalKm!=null))){
         if(item.action!=='skip'){
           item.action='update';
-          result.updates.set(old.id,{...old,severity:old.severity||obj.severity,description:old.description||obj.description});
+          result.updates.set(old.id,{...old,severity:old.severity||obj.severity,description:old.description||obj.description,hospitalKm:old.hospitalKm??obj.hospitalKm});
         }
       }else problem('ข้อมูลซ้ำ','พบรหัสรายการเดียวกันในไฟล์หรือทะเบียนเดิม',true);
     }
